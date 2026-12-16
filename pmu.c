@@ -13,6 +13,15 @@
  *   PMU POWEROFF           flush all volumes, then switch off
  *   NOFLUSH                skip the volume flush (RESTART/POWEROFF)
  *   PMU BATTERY            PowerBook: AC adapter and battery state
+ *   PMU CLOCK              show the PMU's clock, which keeps running on
+ *                          the backup battery, and the system time
+ *   PMU SETDATE            set the system time from the PMU's clock (for
+ *                          the startup sequence: AmigaOS has no
+ *                          battclock.resource on these machines)
+ *   UTCOFFSET=n            with CLOCK or SETDATE: local time is UTC plus
+ *                          n minutes (-300 for New York in winter);
+ *                          without it the offset comes from
+ *                          timezone.library, the Time Zone preferences
  *
  *   PMU RAW "8f 00"        send these bytes (command first; a length byte
  *                          follows it unless NOLEN) and print the reply:
@@ -32,12 +41,17 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/expansion.h>
+#include <proto/timezone.h>
+#include <devices/timer.h>
+#include <dos/datetime.h>
+#include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.1 (12.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.2 (16.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
 struct Library *DOSBase;
+struct TimezoneIFace *ITimezone;
 
 #include "pmuio.h"
 /* no C library: the compiler may call this for initialisers */
@@ -155,6 +169,119 @@ static int show_battery(void)
     return any ? RETURN_OK : RETURN_FAIL;
 }
 
+/* The PMU's clock: command 0x38 takes no length byte and answers four
+   bytes, seconds since 1 January 1904. Mac OS X keeps it in UTC: read on
+   a Mac mini G4 that had last run Mac OS X 10.5, it was 2 s from the UTC
+   of a machine set by NTP. (Mac OS 9 kept local time in it.) */
+#define PMU_READ_RTC    0x38
+#define MAC_TO_AMIGA    2335305600u     /* 1904-01-01 to 1978-01-01, seconds */
+#define MAC_2020        3660681600u     /* 2020-01-01 */
+
+static int read_rtc(uint32 *secs)
+{
+    uint8 r[4];
+    int i = 0;
+    IExec->Disable();
+    pmu_setup();
+    if (send_byte(PMU_READ_RTC))
+        for (; i < 4 && recv_byte(&r[i]); i++)
+            ;
+    IExec->Enable();
+    if (i != 4)
+        return 0;
+    *secs = (uint32)r[0] << 24 | (uint32)r[1] << 16 | (uint32)r[2] << 8 | r[3];
+    return 1;
+}
+
+/* minutes to add to UTC for local time. timezone.library counts the
+   other way, minutes west of Greenwich like locale.library's
+   loc_GMTOffset: a system set to New York time answers 300 in winter */
+static int32 utc_offset(const int32 *given, CONST_STRPTR *from)
+{
+    struct Library *tzb;
+    int32 west = 0;
+    if (given) {
+        *from = "UTCOFFSET";
+        return *given;
+    }
+    *from = "no timezone.library, taken as UTC";
+    if ((tzb = IExec->OpenLibrary("timezone.library", 52))) {
+        if ((ITimezone = (struct TimezoneIFace *)IExec->GetInterface(tzb, "main", 1, NULL))) {
+            ITimezone->GetTimezoneAttrs(NULL, TZA_UTCOffset, &west, TAG_DONE);
+            *from = "timezone.library";
+            IExec->DropInterface((struct Interface *)ITimezone);
+        }
+        IExec->CloseLibrary(tzb);
+    }
+    return -west;
+}
+
+static void print_time(CONST_STRPTR what, uint32 amiga_secs)
+{
+    struct DateTime dt = { { 0 } };
+    char day[LEN_DATSTRING], date[LEN_DATSTRING], time[LEN_DATSTRING];
+    dt.dat_Stamp.ds_Days = amiga_secs / 86400;
+    dt.dat_Stamp.ds_Minute = amiga_secs % 86400 / 60;
+    dt.dat_Stamp.ds_Tick = amiga_secs % 60 * TICKS_PER_SECOND;
+    dt.dat_Format = FORMAT_DOS;
+    dt.dat_StrDay = day;
+    dt.dat_StrDate = date;
+    dt.dat_StrTime = time;
+    if (IDOS->DateToStr(&dt))
+        IDOS->Printf("%s %s %s %s\n", what, day, date, time);
+}
+
+static int set_systime(uint32 amiga_secs)
+{
+    struct MsgPort *port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+    struct TimeRequest *tr = port ? IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+        ASOIOR_Size, sizeof(struct TimeRequest), ASOIOR_ReplyPort, port, TAG_DONE) : NULL;
+    int ok = 0;
+    if (tr && !IExec->OpenDevice("timer.device", UNIT_VBLANK, (struct IORequest *)tr, 0)) {
+        tr->Request.io_Command = TR_SETSYSTIME;
+        tr->Time.Seconds = amiga_secs;
+        tr->Time.Microseconds = 0;
+        ok = !IExec->DoIO((struct IORequest *)tr);
+        IExec->CloseDevice((struct IORequest *)tr);
+    }
+    if (tr)
+        IExec->FreeSysObject(ASOT_IOREQUEST, tr);
+    if (port)
+        IExec->FreeSysObject(ASOT_PORT, port);
+    return ok;
+}
+
+static int clock_cmd(int set, const int32 *given)
+{
+    uint32 mac, local;
+    struct DateStamp now;
+    CONST_STRPTR from;
+    int32 off;
+    if (!read_rtc(&mac)) {
+        IDOS->Printf("PMU: no answer from the PMU\n");
+        return RETURN_FAIL;
+    }
+    if (mac < MAC_2020) {
+        IDOS->Printf("PMU: the PMU's clock is not set (%08lx); system time left alone\n", mac);
+        return RETURN_WARN;
+    }
+    off = utc_offset(given, &from);
+    local = mac - MAC_TO_AMIGA + (uint32)(off * 60);
+    print_time("PMU clock, UTC:  ", mac - MAC_TO_AMIGA);
+    IDOS->Printf("local time is UTC %s%ld minutes (%s)\n", off < 0 ? "" : "+", off, from);
+    print_time("PMU clock, local:", local);
+    if (set) {
+        if (!set_systime(local)) {
+            IDOS->Printf("PMU: could not set the system time\n");
+            return RETURN_FAIL;
+        }
+    }
+    IDOS->DateStamp(&now);
+    print_time(set ? "system time set: " : "system time:     ",
+               (uint32)now.ds_Days * 86400 + (uint32)now.ds_Minute * 60 + (uint32)now.ds_Tick / TICKS_PER_SECOND);
+    return RETURN_OK;
+}
+
 /* RAW "6b 01": send the bytes (the first is the command; a length byte
    follows it unless NOLEN), then read a reply: RLEN bytes, or a length
    byte and that many. For finding out what a PMU answers. */
@@ -253,7 +380,7 @@ static int streq_nc(CONST_STRPTR a, CONST_STRPTR b)
     return *a == *b;
 }
 
-enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_COUNT };
+enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_COUNT };
 
 int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
 {
@@ -268,7 +395,7 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(IDOS = (struct DOSIFace *)IExec->GetInterface(DOSBase, "main", 1, NULL)))
         goto out;
-    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N", args, NULL))) {
+    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
         goto out;
     }
@@ -294,6 +421,8 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
                  args[ARG_RLEN] ? *(int32 *)args[ARG_RLEN] : -1);
     else if (args[ARG_BATTERY])
         rc = show_battery();
+    else if (args[ARG_CLOCK] || args[ARG_SETDATE])
+        rc = clock_cmd(args[ARG_SETDATE] != 0, (const int32 *)args[ARG_UTCOFFSET]);
     else if (!args[ARG_AUTOBOOT])
         rc = show_status();
 out:

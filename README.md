@@ -54,8 +54,12 @@ OS 9 kept local time there). The offset to local time comes from the
 Time Zone preferences (`timezone.library`); `UTCOFFSET=n` gives it by
 hand, in minutes to add to UTC (`UTCOFFSET=-300` for New York in
 winter). A clock that reads earlier than 2020 is taken as not set, and
-the system time is left alone. There is no command to set the PMU's
-clock yet: it keeps what Mac OS X last wrote. Tried on one Mac mini G4.
+the system time is left alone.
+
+`PMU SETCLOCK` goes the other way: it writes the system time, as UTC,
+into the PMU's clock and reads it back. Set the system time first (the
+Time preferences, or `Date`), then run it once; Mac OS X also sets the
+clock whenever it runs. Tried on one Mac mini G4.
 
 `PMU RAW "8f 00"` sends the given bytes and prints the reply, for
 finding out what a PMU answers (`NOLEN` leaves out the length byte,

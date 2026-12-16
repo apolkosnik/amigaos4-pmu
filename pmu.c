@@ -18,7 +18,8 @@
  *   PMU SETDATE            set the system time from the PMU's clock (for
  *                          the startup sequence: AmigaOS has no
  *                          battclock.resource on these machines)
- *   UTCOFFSET=n            with CLOCK or SETDATE: local time is UTC plus
+ *   PMU SETCLOCK           set the PMU's clock from the system time
+ *   UTCOFFSET=n            with CLOCK, SETDATE or SETCLOCK: local time is UTC plus
  *                          n minutes (-300 for New York in winter);
  *                          without it the offset comes from
  *                          timezone.library, the Time Zone preferences
@@ -46,7 +47,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.2 (16.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.3 (16.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -174,6 +175,7 @@ static int show_battery(void)
    a Mac mini G4 that had last run Mac OS X 10.5, it was 2 s from the UTC
    of a machine set by NTP. (Mac OS 9 kept local time in it.) */
 #define PMU_READ_RTC    0x38
+#define PMU_SET_RTC     0x30            /* four bytes follow, no length byte, no reply */
 #define MAC_TO_AMIGA    2335305600u     /* 1904-01-01 to 1978-01-01, seconds */
 #define MAC_2020        3660681600u     /* 2020-01-01 */
 
@@ -251,10 +253,47 @@ static int set_systime(uint32 amiga_secs)
     return ok;
 }
 
+static uint32 system_secs(void)
+{
+    struct DateStamp now;
+    IDOS->DateStamp(&now);
+    return (uint32)now.ds_Days * 86400 + (uint32)now.ds_Minute * 60 + (uint32)now.ds_Tick / TICKS_PER_SECOND;
+}
+
+/* the system time, as UTC, into the PMU's clock */
+static int setclock_cmd(const int32 *given)
+{
+    CONST_STRPTR from;
+    int32 off = utc_offset(given, &from);
+    uint32 local = system_secs(), mac = local - (uint32)(off * 60) + MAC_TO_AMIGA, back;
+    uint8 c[5];
+    if (mac < MAC_2020) {
+        IDOS->Printf("PMU: the system time is before 2020; PMU clock left alone\n");
+        return RETURN_WARN;
+    }
+    c[0] = PMU_SET_RTC;
+    c[1] = (uint8)(mac >> 24); c[2] = (uint8)(mac >> 16); c[3] = (uint8)(mac >> 8); c[4] = (uint8)mac;
+    print_time("system time:     ", local);
+    IDOS->Printf("local time is UTC %s%ld minutes (%s)\n", off < 0 ? "" : "+", off, from);
+    if (!pmu_cmd(c, 5)) {
+        IDOS->Printf("PMU: no answer from the PMU\n");
+        return RETURN_FAIL;
+    }
+    if (!read_rtc(&back)) {
+        IDOS->Printf("PMU: clock written, but it could not be read back\n");
+        return RETURN_FAIL;
+    }
+    print_time("PMU clock, UTC:  ", back - MAC_TO_AMIGA);
+    if (back - mac > 2) {
+        IDOS->Printf("PMU: the clock does not hold the time written\n");
+        return RETURN_FAIL;
+    }
+    return RETURN_OK;
+}
+
 static int clock_cmd(int set, const int32 *given)
 {
     uint32 mac, local;
-    struct DateStamp now;
     CONST_STRPTR from;
     int32 off;
     if (!read_rtc(&mac)) {
@@ -276,9 +315,7 @@ static int clock_cmd(int set, const int32 *given)
             return RETURN_FAIL;
         }
     }
-    IDOS->DateStamp(&now);
-    print_time(set ? "system time set: " : "system time:     ",
-               (uint32)now.ds_Days * 86400 + (uint32)now.ds_Minute * 60 + (uint32)now.ds_Tick / TICKS_PER_SECOND);
+    print_time(set ? "system time set: " : "system time:     ", system_secs());
     return RETURN_OK;
 }
 
@@ -380,7 +417,7 @@ static int streq_nc(CONST_STRPTR a, CONST_STRPTR b)
     return *a == *b;
 }
 
-enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_COUNT };
+enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_COUNT };
 
 int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
 {
@@ -395,7 +432,7 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(IDOS = (struct DOSIFace *)IExec->GetInterface(DOSBase, "main", 1, NULL)))
         goto out;
-    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N", args, NULL))) {
+    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
         goto out;
     }
@@ -421,6 +458,8 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
                  args[ARG_RLEN] ? *(int32 *)args[ARG_RLEN] : -1);
     else if (args[ARG_BATTERY])
         rc = show_battery();
+    else if (args[ARG_SETCLOCK])
+        rc = setclock_cmd((const int32 *)args[ARG_UTCOFFSET]);
     else if (args[ARG_CLOCK] || args[ARG_SETDATE])
         rc = clock_cmd(args[ARG_SETDATE] != 0, (const int32 *)args[ARG_UTCOFFSET]);
     else if (!args[ARG_AUTOBOOT])

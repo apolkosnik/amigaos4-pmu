@@ -23,6 +23,10 @@
  *                          n minutes (-300 for New York in winter);
  *                          without it the offset comes from
  *                          timezone.library, the Time Zone preferences
+ *   PMU CHIME              show the startup chime volume (in the NVRAM,
+ *                          not the PMU: see nvram.h)
+ *   PMU SETCHIME=n         set it, 0 to 7; DRYRUN builds and checks the
+ *                          new NVRAM image and writes nothing
  *
  *   PMU RAW "8f 00"        send these bytes (command first; a length byte
  *                          follows it unless NOLEN) and print the reply:
@@ -47,7 +51,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.3 (16.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.4 (17.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -417,7 +421,9 @@ static int streq_nc(CONST_STRPTR a, CONST_STRPTR b)
     return *a == *b;
 }
 
-enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_COUNT };
+#include "nvram.h"
+
+enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_COUNT };
 
 int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
 {
@@ -432,7 +438,7 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(IDOS = (struct DOSIFace *)IExec->GetInterface(DOSBase, "main", 1, NULL)))
         goto out;
-    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S", args, NULL))) {
+    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
         goto out;
     }
@@ -458,6 +464,8 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
                  args[ARG_RLEN] ? *(int32 *)args[ARG_RLEN] : -1);
     else if (args[ARG_BATTERY])
         rc = show_battery();
+    else if (args[ARG_CHIME] || args[ARG_SETCHIME])
+        rc = chime_cmd(args[ARG_SETCHIME] ? *(int32 *)args[ARG_SETCHIME] : -1, args[ARG_DRYRUN] != 0);
     else if (args[ARG_SETCLOCK])
         rc = setclock_cmd((const int32 *)args[ARG_UTCOFFSET]);
     else if (args[ARG_CLOCK] || args[ARG_SETDATE])

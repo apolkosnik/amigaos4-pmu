@@ -18,6 +18,8 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 | `PMU RESTART` | flushes all volumes, then restarts through the PMU |
 | `PMU POWEROFF` | flushes all volumes, then switches off |
 | `PMU BATTERY` | PowerBook: AC adapter and battery state |
+| `PMU CHIME` | shows the startup chime volume |
+| `PMU SETCHIME=5` | sets the startup chime volume, 0 to 7 |
 
 `NOFLUSH` with `RESTART` or `POWEROFF` skips the volume flush.
 
@@ -60,6 +62,17 @@ the system time is left alone.
 into the PMU's clock and reads it back. Set the system time first (the
 Time preferences, or `Date`), then run it once; Mac OS X also sets the
 clock whenever it runs. Tried on one Mac mini G4.
+
+`PMU CHIME` shows the volume of the startup chime, 0 to 7, and
+`PMU SETCHIME=n` sets it. The volume is not in the PMU: it is a byte of
+the parameter RAM, which lives in the NVRAM, two 8 KB images in the
+machine's boot flash. `SETCHIME` builds the next image in memory, then
+erases and programs the older of the two, so the image the firmware is
+using is never touched; it refuses a flash chip other than the AMD part
+it knows. `DRYRUN` with `SETCHIME` builds and checks the new image and
+writes nothing. Do not cut the power while it writes. The code is in
+`nvram.h`. Tried on one Mac mini G4, where a write of volume 3 read
+back correctly; the chime at that level has not yet been heard.
 
 `PMU RAW "8f 00"` sends the given bytes and prints the reply, for
 finding out what a PMU answers (`NOLEN` leaves out the length byte,

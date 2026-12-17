@@ -26,7 +26,9 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 `AUTOBOOT` is the PMU's power-up event 0002. Up to version 1.4 the
 command set event 0004 instead and reported ON from it; a Mac mini G4
 with only 0004 set stayed off after a power cut, and started on its own
-once 0002 was set as well. Use 1.5 or later.
+once 0002 was set as well. Use 1.5 or later. With 1.5, on the same
+Mac mini G4, a power cut with `AUTOBOOT=OFF` left it off, and one with
+`AUTOBOOT=ON` brought it back by itself. Not yet tried on a PowerBook.
 
 ```
 6.RAM Disk:> PMU BATTERY
@@ -79,7 +81,7 @@ using is never touched; it refuses a flash chip other than the AMD part
 it knows. `DRYRUN` with `SETCHIME` builds and checks the new image and
 writes nothing. Do not cut the power while it writes. The code is in
 `nvram.h`. Tried on one Mac mini G4, where a write of volume 3 read
-back correctly; the chime at that level has not yet been heard. `PMU CHIME`
+back correctly, and the chime then played at the level set. `PMU CHIME`
 also reads the NVRAM of one PowerBook G4; nothing has been written there.
 
 `PMU RAW "8f 00"` sends the given bytes and prints the reply, for

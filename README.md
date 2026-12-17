@@ -23,6 +23,11 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 
 `NOFLUSH` with `RESTART` or `POWEROFF` skips the volume flush.
 
+`AUTOBOOT` is the PMU's power-up event 0002. Up to version 1.4 the
+command set event 0004 instead and reported ON from it; a Mac mini G4
+with only 0004 set stayed off after a power cut, and started on its own
+once 0002 was set as well. Use 1.5 or later.
+
 ```
 6.RAM Disk:> PMU BATTERY
 battery 1: reply 05 04 01 6A 02 A4 F7 21 2A A7

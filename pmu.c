@@ -34,8 +34,11 @@
  *                          For finding out what a PMU answers; a wrong
  *                          command can switch the machine off.
  *
- * The kernel sets AUTOBOOT=ON at every boot, so OFF lasts until the next
- * boot. Built without the C library.
+ * AUTOBOOT is power-up event 0002, the one Linux's via-pmu.c sets for its
+ * "server mode". Up to 1.4 this command set event 0004 instead, which the
+ * kernel also sets at every boot; a Mac mini G4 with only 0004 stayed off
+ * after a power cut, and came back on its own once 0002 was set too.
+ * Built without the C library.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -51,7 +54,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.4 (17.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.5 (17.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -86,7 +89,7 @@ static int show_status(void)
     }
     IDOS->Printf("PMU power-up events %04lx\n", (uint32)ev);
     IDOS->Printf("  power on when AC returns (AUTOBOOT): %s\n",
-                 (ev & PMU_PWR_WAKEUP_AC_CHANGE) ? "ON" : "OFF");
+                 (ev & PMU_PWR_WAKEUP_AC_INSERT) ? "ON" : "OFF");
     return RETURN_OK;
 }
 
@@ -100,7 +103,7 @@ static int set_autoboot(int on)
     }
     d[0] = on ? PMU_PWR_SET_POWERUP_EVENTS : PMU_PWR_CLR_POWERUP_EVENTS;
     d[1] = 0;
-    d[2] = PMU_PWR_WAKEUP_AC_CHANGE;
+    d[2] = PMU_PWR_WAKEUP_AC_INSERT;
     if (pmu_var(PMU_POWER_EVENTS, d, 3, r, 4) < 0) {
         IDOS->Printf("PMU: set failed\n");
         return RETURN_FAIL;

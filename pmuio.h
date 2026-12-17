@@ -34,6 +34,7 @@
 #define PMU_PWR_GET_POWERUP_EVENTS  0x00
 #define PMU_PWR_SET_POWERUP_EVENTS  0x01
 #define PMU_PWR_CLR_POWERUP_EVENTS  0x02
+#define PMU_PWR_WAKEUP_AC_INSERT    0x02   /* power on when AC returns: Linux's "server mode" */
 #define PMU_PWR_WAKEUP_AC_CHANGE    0x04
 #define PMU_SMART_BATTERY_STATE      0x6f
 

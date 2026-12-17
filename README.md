@@ -61,7 +61,9 @@ the system time is left alone.
 `PMU SETCLOCK` goes the other way: it writes the system time, as UTC,
 into the PMU's clock and reads it back. Set the system time first (the
 Time preferences, or `Date`), then run it once; Mac OS X also sets the
-clock whenever it runs. Tried on one Mac mini G4.
+clock whenever it runs. Tried on one Mac mini G4 and one PowerBook G4;
+on the PowerBook the clock had never been set, and after one `SETCLOCK`
+the startup line gave the right date at the next boot.
 
 `PMU CHIME` shows the volume of the startup chime, 0 to 7, and
 `PMU SETCHIME=n` sets it. The volume is not in the PMU: it is a byte of
@@ -72,7 +74,8 @@ using is never touched; it refuses a flash chip other than the AMD part
 it knows. `DRYRUN` with `SETCHIME` builds and checks the new image and
 writes nothing. Do not cut the power while it writes. The code is in
 `nvram.h`. Tried on one Mac mini G4, where a write of volume 3 read
-back correctly; the chime at that level has not yet been heard.
+back correctly; the chime at that level has not yet been heard. `PMU CHIME`
+also reads the NVRAM of one PowerBook G4; nothing has been written there.
 
 `PMU RAW "8f 00"` sends the given bytes and prints the reply, for
 finding out what a PMU answers (`NOLEN` leaves out the length byte,

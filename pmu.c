@@ -54,7 +54,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.5 (17.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.6 (17.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -188,13 +188,14 @@ static int show_battery(void)
 
 static int read_rtc(uint32 *secs)
 {
-    uint8 r[4];
+    uint8 r[4], ier;
     int i = 0;
     IExec->Disable();
-    pmu_setup();
+    ier = pmu_setup();
     if (send_byte(PMU_READ_RTC))
         for (; i < 4 && recv_byte(&r[i]); i++)
             ;
+    pmu_done(ier);
     IExec->Enable();
     if (i != 4)
         return 0;
@@ -338,7 +339,7 @@ static int hexv(char c)
 
 static int raw(CONST_STRPTR str, int nolen, int32 rlen)
 {
-    uint8 b[32], r[64], len = 0;
+    uint8 b[32], r[64], len = 0, ier;
     int n = 0, i, got = 0, ok = 0;
     while (*str && n < 32) {
         if (hexv(str[0]) >= 0 && hexv(str[1]) >= 0) {
@@ -350,7 +351,7 @@ static int raw(CONST_STRPTR str, int nolen, int32 rlen)
     if (n < 1)
         return RETURN_ERROR;
     IExec->Disable();
-    pmu_setup();
+    ier = pmu_setup();
     if (send_byte(b[0]) && (nolen || send_byte((uint8)(n - 1)))) {
         for (i = 1; i < n && send_byte(b[i]); i++)
             ;
@@ -368,6 +369,7 @@ static int raw(CONST_STRPTR str, int nolen, int32 rlen)
             }
         }
     }
+    pmu_done(ier);
     IExec->Enable();
     IDOS->Printf("sent %ld, %s, reply length %ld, got %ld:", (int32)n,
                  ok ? "ok" : "failed", (int32)len, (int32)got);

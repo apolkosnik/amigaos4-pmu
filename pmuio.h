@@ -107,11 +107,27 @@ static int recv_byte(uint8 *out)
     return 1;
 }
 
-static void pmu_setup(void)
+/* Start a transaction: VIA interrupts off (the shift register would
+   otherwise raise one per byte), TREQ high, TACK an input.  Returns the
+   interrupt-enable bits to hand to pmu_done(). */
+static uint8 pmu_setup(void)
 {
+    uint8 ier = via_r(IER) & 0x7f;      /* bit 7 reads as 1 */
     via_w(IER, 0x7f);
     via_w(B, via_r(B) | TREQ);
     via_w(DIRB, (via_r(DIRB) | TREQ) & ~TACK);
+    return ier;
+}
+
+/* End a transaction: give back the VIA interrupts that were enabled
+   before it, so whatever else uses the VIA (the system's own PMU or ADB
+   handling) keeps working after PMU or Battery has run.  SR_INT has
+   been cleared after each byte, so no interrupt is left pending. */
+static void pmu_done(uint8 ier)
+{
+    via_w(IER, 0x7f);
+    if (ier)
+        via_w(IER, 0x80 | ier);
 }
 
 /* variable-length request/reply; reply length or -1. Interrupts are off for
@@ -119,10 +135,10 @@ static void pmu_setup(void)
    if the PMU does not answer). */
 static int pmu_var(uint8 cmd, const uint8 *d, int n, uint8 *r, int max)
 {
-    uint8 len = 0;
+    uint8 len = 0, ier;
     int i, ok = 0;
     IExec->Disable();
-    pmu_setup();
+    ier = pmu_setup();
     if (send_byte(cmd) && send_byte((uint8)n)) {
         for (i = 0; i < n && send_byte(d[i]); i++)
             ;
@@ -137,6 +153,7 @@ static int pmu_var(uint8 cmd, const uint8 *d, int n, uint8 *r, int max)
             ok = i == len;
         }
     }
+    pmu_done(ier);
     IExec->Enable();
     return ok ? len : -1;
 }
@@ -144,10 +161,12 @@ static int pmu_var(uint8 cmd, const uint8 *d, int n, uint8 *r, int max)
 static int __attribute__((unused)) pmu_cmd(const uint8 *b, int n)
 {
     int i;
+    uint8 ier;
     IExec->Disable();
-    pmu_setup();
+    ier = pmu_setup();
     for (i = 0; i < n && send_byte(b[i]); i++)
         ;
+    pmu_done(ier);
     IExec->Enable();
     return i == n;
 }

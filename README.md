@@ -26,8 +26,8 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 `AUTOBOOT` is the PMU's power-up event 0002. Up to version 1.4 the
 command set event 0004 instead and reported ON from it; a Mac mini G4
 with only 0004 set stayed off after a power cut, and started on its own
-once 0002 was set as well. Use 1.5 or later. With 1.5, on the same
-Mac mini G4, a power cut with `AUTOBOOT=OFF` left it off, and one with
+once 0002 was set as well. Use 1.5 or later. With 1.6 (whose AUTOBOOT is
+the same as 1.5's), on the same Mac mini G4, a power cut with `AUTOBOOT=OFF` left it off, and one with
 `AUTOBOOT=ON` brought it back by itself. Not yet tried on a PowerBook.
 
 ```

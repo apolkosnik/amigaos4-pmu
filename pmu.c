@@ -27,6 +27,12 @@
  *                          not the PMU: see nvram.h)
  *   PMU SETCHIME=n         set it, 0 to 7; DRYRUN builds and checks the
  *                          new NVRAM image and writes nothing
+ *   PMU OFVAR=name         show an Open Firmware variable (NVRAM)
+ *   PMU OFVAR=name OFVALUE="text"
+ *                          set one that is already there; DRYRUN as above
+ *   PMU OFVAR=name OFDELETE
+ *                          remove one (a stray name made by a mistyped
+ *                          setenv hides the firmware word of that name)
  *
  *   PMU RAW "8f 00"        send these bytes (command first; a length byte
  *                          follows it unless NOLEN) and print the reply:
@@ -54,7 +60,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.6 (17.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.7 (17.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -428,7 +434,7 @@ static int streq_nc(CONST_STRPTR a, CONST_STRPTR b)
 
 #include "nvram.h"
 
-enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_COUNT };
+enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_OFVAR, ARG_OFVALUE, ARG_OFDELETE, ARG_COUNT };
 
 int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
 {
@@ -443,7 +449,7 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(IDOS = (struct DOSIFace *)IExec->GetInterface(DOSBase, "main", 1, NULL)))
         goto out;
-    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S", args, NULL))) {
+    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S,OFVAR/K,OFVALUE/K,OFDELETE/S", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
         goto out;
     }
@@ -469,6 +475,8 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
                  args[ARG_RLEN] ? *(int32 *)args[ARG_RLEN] : -1);
     else if (args[ARG_BATTERY])
         rc = show_battery();
+    else if (args[ARG_OFVAR])
+        rc = ofvar_cmd((const char *)args[ARG_OFVAR], (const char *)args[ARG_OFVALUE], args[ARG_OFDELETE] != 0, args[ARG_DRYRUN] != 0);
     else if (args[ARG_CHIME] || args[ARG_SETCHIME])
         rc = chime_cmd(args[ARG_SETCHIME] ? *(int32 *)args[ARG_SETCHIME] : -1, args[ARG_DRYRUN] != 0);
     else if (args[ARG_SETCLOCK])

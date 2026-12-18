@@ -20,6 +20,9 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 | `PMU BATTERY` | PowerBook: AC adapter and battery state |
 | `PMU CHIME` | shows the startup chime volume |
 | `PMU SETCHIME=5` | sets the startup chime volume, 0 to 7 |
+| `PMU OFVAR=boot-device` | shows an Open Firmware variable |
+| `PMU OFVAR=boot-command OFVALUE="mac-boot"` | sets one that is already there |
+| `PMU OFVAR=name OFDELETE` | removes one |
 
 `NOFLUSH` with `RESTART` or `POWEROFF` skips the volume flush.
 
@@ -83,6 +86,25 @@ writes nothing. Do not cut the power while it writes. The code is in
 `nvram.h`. Tried on one Mac mini G4, where a write of volume 3 read
 back correctly, and the chime then played at the level set. `PMU CHIME`
 also reads the NVRAM of one PowerBook G4; nothing has been written there.
+
+`PMU OFVAR=name` shows an Open Firmware variable (the ones `printenv`
+lists at the firmware prompt), read from the same NVRAM. With
+`OFVALUE="text"` it sets a variable that is already there, to printable
+text; with `OFDELETE` it removes one. Both write the way `SETCHIME`
+does, and first check that every other variable comes out unchanged
+and in the same order; `DRYRUN` builds and checks without writing. Tried
+on one Mac mini G4: `boot-command` set and set back, and two stray
+variables removed, each read back correctly.
+
+Two things learned there. A stray variable whose name is a firmware
+word hides that word: after a mistyped `setenv boot=device ...` the
+NVRAM held a variable named `boot`, and from then on `boot` at the
+firmware prompt only pushed its text, so `boot hd:4,\slb` failed with
+"hd:4,\slb, unknown word". `PMU OFVAR=boot OFDELETE` fixed it. And a
+`boot-command` of `boot <device> <arguments>` did not pass the arguments
+on that machine (it failed the same way, for the same reason); if the
+machine stops at the firmware prompt after a change, `setenv
+boot-command mac-boot` there puts the usual one back.
 
 `PMU RAW "8f 00"` sends the given bytes and prints the reply, for
 finding out what a PMU answers (`NOLEN` leaves out the length byte,

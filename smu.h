@@ -48,6 +48,7 @@ static int smu_do(uint8 *block, uint8 command, const uint8 *data, int n, uint8 *
 }
 
 static int smu_word(const uint8 *p) { return p[0] << 8 | p[1]; }
+static int smu_word_le(const uint8 *p) { return p[1] << 8 | p[0]; }     /* only in the fans' descriptions */
 
 /* the fans the SMU describes itself (command 4a 33), else the six of the
  * older commands 4a 01 (speed) and 4a 02 (set speed). Returns their number. */
@@ -66,7 +67,7 @@ static __attribute__((unused)) int smu_fans(uint8 *block, struct smu_fan *f, int
             break;
         c[1] = r[1];                        /* the next one to ask for */
         f[n].id = r[2]; f[n].location = r[3];
-        f[n].min = smu_word(r + 4); f[n].max = smu_word(r + 6); f[n].unmanaged = smu_word(r + 8);
+        f[n].min = smu_word_le(r + 4); f[n].max = smu_word_le(r + 6); f[n].unmanaged = smu_word_le(r + 8);
         f[n].now = f[n].set = -1;
         for (i = 0; i < n && f[i].id != f[n].id; i++)
             ;
@@ -111,6 +112,21 @@ static __attribute__((unused)) int smu_fans(uint8 *block, struct smu_fan *f, int
     }
     *error = e;
     return n;
+}
+
+/* sets a fan's speed and reads it back; SMU_REFUSED if it did not stick */
+static __attribute__((unused)) int smu_set_fan(uint8 *block, int id, int rpm)
+{
+    uint8 c[4], q[2], r[32];
+    int e, len = 0;
+
+    c[0] = 0x30; c[1] = (uint8)id; c[2] = (uint8)(rpm >> 8); c[3] = (uint8)rpm;
+    if ((e = smu_do(block, SMU_FAN, c, 4, r, &len)))
+        return e;
+    q[0] = 0x32; q[1] = (uint8)id;
+    if ((e = smu_do(block, SMU_FAN, q, 2, r, &len)))
+        return e;
+    return len >= 2 && smu_word(r) == rpm ? SMU_OK : SMU_REFUSED;
 }
 
 /* n bytes from register reg of a chip on one of the SMU's I2C buses */

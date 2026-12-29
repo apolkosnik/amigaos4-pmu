@@ -10,9 +10,10 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 
 On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART` and
 `POWEROFF`. That machine has an SMU instead of a PMU; the commands follow
-what its own Open Firmware does. The protocol code is tested against a
-simulated SMU (`make test`), **not yet on a real G5**. Everything else is
-refused there. The G5's fans and temperatures are in
+what its own Open Firmware does. Talking to the SMU works on a real G5
+(Dual 2.5 GHz, with the same code in PowerMgr); **restart and power off
+themselves are only tested against a simulated SMU so far** (`make test`).
+Everything else is refused there. The G5's fans and temperatures are in
 [PowerMgr](https://github.com/apolkosnik/amigaos4-powermanagement).
 
 ## Use

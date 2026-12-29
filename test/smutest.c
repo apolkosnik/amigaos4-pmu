@@ -3,10 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 typedef unsigned char uint8;
-static int busy, dead, old, rings; static uint8 last[64], want[9]; static int asked, waits;
-static const struct { uint8 id, loc; int min, max, un, now, set; } fan[3] = {
+static int busy, dead, old, rings; static uint8 last[64], want[9]; static int asked, waits, stuck;
+static struct { uint8 id, loc; int min, max, un, now, set; } fan[3] = {
     { 0, 0x31, 300, 4000, 4000, 1010, 1000 }, { 3, 0x40, 1000, 3000, 3000, 1515, 1500 }, { 8, 0x10, 1100, 3300, 3300, 2020, 2000 } };
 static void w(uint8 *p, int v) { p[0] = v >> 8; p[1] = v; }
+static void le(uint8 *p, int v) { p[1] = v >> 8; p[0] = v; }
 static void answer(uint8 *b)
 {
     uint8 c = b[0], *d = b + 2, q = d[0]; int i, id = d[1];
@@ -21,7 +22,10 @@ static void answer(uint8 *b)
     if (q == 0x33) {
         for (i = 0; i < 3 && fan[i].id < id; i++) ;
         memset(d, 0, 14); b[1] = 14; if (i == 3) { d[2] = 0xff; return; }
-        d[0] = 0x33; d[1] = fan[i].id + 1; d[2] = fan[i].id; d[3] = fan[i].loc; w(d + 4, fan[i].min); w(d + 6, fan[i].max); w(d + 8, fan[i].un);
+        d[0] = 0x33; d[1] = fan[i].id + 1; d[2] = fan[i].id; d[3] = fan[i].loc; le(d + 4, fan[i].min); le(d + 6, fan[i].max); le(d + 8, fan[i].un);
+    } else if (q == 0x30) {
+        for (i = 0; i < 3; i++) if (fan[i].id == id && b[0] && !stuck) fan[i].set = d[2] << 8 | d[3];
+        b[1] = 1;
     } else if (q == 0x31 || q == 0x32) {
         for (i = 0; i < 3; i++) if (fan[i].id == id) { w(d, q == 0x31 ? fan[i].now : fan[i].set); b[1] = 2; }
     } else if (q == 1 || q == 2) { memset(d, 0, 13); d[0] = 0x05; w(d + 1, q == 1 ? 1111 : 1100); w(d + 5, q == 1 ? 2222 : 2200); b[1] = 13; }
@@ -41,6 +45,8 @@ int main(void)
     { uint8 v[2]; int s; static const uint8 h[9] = { 0x0b, 2, 0xb0, 1, 0x34, 0, 0, 0xb1, 2 };
       assert(!smu_i2c_read(b, 0x0b, 0xb0, 0x34, v, 2) && v[0] == 0x2d && v[1] == 0x80 && !memcmp(want, h, 9));
       assert(!smu_switches(b, &s) && s == 0x21); }
+    assert(!smu_set_fan(b, 8, 2345) && fan[2].set == 2345);
+    stuck = 1; assert(smu_set_fan(b, 8, 3000) == SMU_REFUSED); stuck = 0;
     rings = 0; busy = 1; assert(smu_power(b, 1) == SMU_BUSY && !rings); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_BUSY && !rings); busy = 0;
     dead = 1; assert(smu_power(b, 1) == SMU_TIMEOUT); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_TIMEOUT);
     printf("smu: all tests passed\n"); return 0;

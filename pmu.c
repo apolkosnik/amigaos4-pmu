@@ -60,7 +60,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.7 (17.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.9 (29.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -433,6 +433,19 @@ static int streq_nc(CONST_STRPTR a, CONST_STRPTR b)
 }
 
 #include "nvram.h"
+#include "g5.h"
+
+/* A G5 has an SMU instead of a PMU, and nothing at the VIA's address */
+static int is_g5(void)
+{
+    APTR old = IExec->SuperState();
+    uint32 pvr;
+
+    __asm__ volatile ("mfspr %0,287" : "=r" (pvr));
+    IExec->UserState(old);
+    pvr >>= 16;
+    return pvr == 0x39 || pvr == 0x3c || pvr == 0x44;
+}
 
 enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_OFVAR, ARG_OFVALUE, ARG_OFDELETE, ARG_COUNT };
 
@@ -451,6 +464,10 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S,OFVAR/K,OFVALUE/K,OFDELETE/S", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
+        goto out;
+    }
+    if (is_g5()) {
+        rc = g5_main(args[ARG_RESTART] != 0, args[ARG_POWEROFF] != 0, args[ARG_NOFLUSH] != 0);
         goto out;
     }
     find_via();

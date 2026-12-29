@@ -4,8 +4,11 @@
 CC      ?= ppc-amigaos-gcc
 CFLAGS  := -O2 -Wall -std=gnu99 -ffreestanding -fno-builtin \
            -fno-tree-loop-distribute-patterns -Wno-deprecated-declarations
-PMU: pmu.c pmuio.h nvram.h
+PMU: pmu.c pmuio.h nvram.h g5.h smu.h smu_hw.h
 	$(CC) $(CFLAGS) -nostartfiles -nostdlib -o $@ $< -lgcc
+# on the build machine: the SMU protocol against a simulated one
+test:
+	cc -Wall -Wextra -o test/smutest test/smutest.c && ./test/smutest; rm -f test/smutest
 clean:
 	rm -f PMU
-.PHONY: clean
+.PHONY: clean test

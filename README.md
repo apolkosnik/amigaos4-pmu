@@ -1,4 +1,4 @@
-# PMU: power management from the Shell for AmigaOS 4 on G4 Macs
+# PMU: power management from the Shell for AmigaOS 4 on G4 and G5 Macs
 
 `PMU` is a Shell command that talks to the power management unit of a
 Mac mini G4 or a PowerBook G4: restart, power off, power on when AC
@@ -7,6 +7,13 @@ returns, and the battery state.
 **Status:** experimental. Restart, power-off and the AUTOBOOT setting
 were written for a Mac mini G4; restart and the battery query have been
 run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
+
+On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART` and
+`POWEROFF`. That machine has an SMU instead of a PMU; the commands follow
+what its own Open Firmware does. The protocol code is tested against a
+simulated SMU (`make test`), **not yet on a real G5**. Everything else is
+refused there. The G5's fans and temperatures are in
+[PowerMgr](https://github.com/apolkosnik/amigaos4-powermanagement).
 
 ## Use
 

@@ -60,7 +60,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.9 (29.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.10 (29.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -192,8 +192,14 @@ static int show_battery(void)
 #define MAC_TO_AMIGA    2335305600u     /* 1904-01-01 to 1978-01-01, seconds */
 #define MAC_2020        3660681600u     /* 2020-01-01 */
 
+static uint8 *g5_block;             /* on a Power Mac G5: the SMU has the clock */
+static int g5_read_rtc(uint32 *secs), g5_write_rtc(uint32 secs);
+
 static int read_rtc(uint32 *secs)
 {
+    if (g5_block)
+        return g5_read_rtc(secs);
+    {
     uint8 r[4], ier;
     int i = 0;
     IExec->Disable();
@@ -207,6 +213,7 @@ static int read_rtc(uint32 *secs)
         return 0;
     *secs = (uint32)r[0] << 24 | (uint32)r[1] << 16 | (uint32)r[2] << 8 | r[3];
     return 1;
+    }
 }
 
 /* minutes to add to UTC for local time. timezone.library counts the
@@ -289,7 +296,7 @@ static int setclock_cmd(const int32 *given)
     c[1] = (uint8)(mac >> 24); c[2] = (uint8)(mac >> 16); c[3] = (uint8)(mac >> 8); c[4] = (uint8)mac;
     print_time("system time:     ", local);
     IDOS->Printf("local time is UTC %s%ld minutes (%s)\n", off < 0 ? "" : "+", off, from);
-    if (!pmu_cmd(c, 5)) {
+    if (!(g5_block ? g5_write_rtc(mac) : pmu_cmd(c, 5))) {
         IDOS->Printf("PMU: no answer from the PMU\n");
         return RETURN_FAIL;
     }
@@ -467,7 +474,8 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     }
     if (is_g5()) {
-        rc = g5_main(args[ARG_RESTART] != 0, args[ARG_POWEROFF] != 0, args[ARG_NOFLUSH] != 0);
+        rc = g5_main(args[ARG_RESTART] != 0, args[ARG_POWEROFF] != 0, args[ARG_NOFLUSH] != 0,
+                     args[ARG_SETCLOCK] ? 3 : args[ARG_SETDATE] ? 2 : args[ARG_CLOCK] ? 1 : 0, (const int32 *)args[ARG_UTCOFFSET]);
         goto out;
     }
     find_via();

@@ -4,6 +4,7 @@
 #include <string.h>
 typedef unsigned char uint8;
 static int busy, dead, old, rings; static uint8 last[64], want[9]; static int asked, waits, stuck;
+static uint8 rtc[7] = { 0x59, 0x34, 0x21, 3, 0x29, 0x12, 0x26 };
 static struct { uint8 id, loc; int min, max, un, now, set; } fan[3] = {
     { 0, 0x31, 300, 4000, 4000, 1010, 1000 }, { 3, 0x40, 1000, 3000, 3000, 1515, 1500 }, { 8, 0x10, 1100, 3300, 3300, 2020, 2000 } };
 static void w(uint8 *p, int v) { p[0] = v >> 8; p[1] = v; }
@@ -16,6 +17,9 @@ static void answer(uint8 *b)
     if (c == 0xdc) { d[0] = 0x21; b[1] = 1; return; }
     if (c == 0x9a && b[1 + 0] == 0 && last[1] == 9) { asked = 1; waits = 3; memcpy(want, last + 2, 9); d[0] = 0; b[1] = 1; return; }
     if (c == 0x9a) { b[1] = 1; if (!asked) { d[0] = 0xfb; return; } if (waits-- > 0) { d[0] = 0xfe; return; } d[0] = 1; d[1] = 0x2d; d[2] = 0x80; b[1] = 1 + want[8]; asked = 0; return; }
+    if (c == 0x8e && d[0] == 0x81 && last[1] == 1) { memcpy(d, rtc, 7); b[1] = 7; return; }
+    if (c == 0x8e && d[0] == 0x80 && last[1] == 8) { memcpy(rtc, d + 1, 7); b[1] = 1; return; }
+    if (c == 0x8e) { assert(0); }
     if (c == 0xaa) { b[1] = 1; return; }
     if (c != 0x4a) { b[0] = 0xff; return; }
     if (q >= 0x30 && old) { b[0] = 0xfe; return; }
@@ -35,6 +39,8 @@ static void answer(uint8 *b)
 #define SMU_WAIT(b) (!dead)
 #define SMU_PAUSE() (void)0
 #include "../smu.h"
+#include "../smu_time.h"
+#include <time.h>
 int main(void)
 {
     uint8 b[64]; struct smu_fan f[12]; int e, n;
@@ -47,6 +53,16 @@ int main(void)
       assert(!smu_switches(b, &s) && s == 0x21); }
     assert(!smu_set_fan(b, 8, 2345) && fan[2].set == 2345);
     stuck = 1; assert(smu_set_fan(b, 8, 3000) == SMU_REFUSED); stuck = 0;
+    { uint8 raw[7]; unsigned s, k; time_t t; struct tm u;             /* against the C library's calendar */
+      assert(!smu_read_time(b, &s, raw)); t = (time_t)s - 2082844800; u = *gmtime(&t);
+      assert(u.tm_year == 126 && u.tm_mon == 11 && u.tm_mday == 29 && u.tm_hour == 21 && u.tm_min == 34 && u.tm_sec == 59 && u.tm_wday == 2);
+      for (t = 946684800; t < 2208988800; t += 86399 * 3 + 7) {
+          assert(!smu_write_time(b, (unsigned)(t + 2082844800))); u = *gmtime(&t);
+          assert(smu_bcd(rtc[0]) == u.tm_sec && smu_bcd(rtc[1]) == u.tm_min && smu_bcd(rtc[2]) == u.tm_hour && smu_bcd(rtc[4]) == u.tm_mday && smu_bcd(rtc[5]) == u.tm_mon + 1 && smu_bcd(rtc[6]) == u.tm_year - 100);
+          assert(rtc[3] == u.tm_wday + 1 && !smu_read_time(b, &s, raw) && s == (unsigned)(t + 2082844800)); }
+      for (k = 0; k < 7; k++) { static const uint8 wrong[7][7] = { { 0x60, 0, 0, 1, 1, 1, 0x26 }, { 0, 0x5a, 0, 1, 1, 1, 0x26 }, { 0, 0, 0x24, 1, 1, 1, 0x26 }, { 0, 0, 0, 1, 0, 1, 0x26 }, { 0, 0, 0, 1, 0x29, 2, 0x26 }, { 0, 0, 0, 1, 1, 0x13, 0x26 }, { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } };
+          memcpy(rtc, wrong[k], 7); assert(smu_read_time(b, &s, raw) == SMU_REFUSED); }
+      assert(smu_write_time(b, 5) == SMU_REFUSED); }
     rings = 0; busy = 1; assert(smu_power(b, 1) == SMU_BUSY && !rings); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_BUSY && !rings); busy = 0;
     dead = 1; assert(smu_power(b, 1) == SMU_TIMEOUT); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_TIMEOUT);
     printf("smu: all tests passed\n"); return 0;

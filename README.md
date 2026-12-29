@@ -8,10 +8,11 @@ returns, and the battery state.
 were written for a Mac mini G4; restart and the battery query have been
 run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 
-On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART` and
-`POWEROFF`. That machine has an SMU instead of a PMU; the commands follow
-what its own Open Firmware does. Both work on a real G5 (Dual 2.5 GHz,
-tested on 2026-12-29). Everything else is refused there. The G5's fans and temperatures are in
+On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART`, `POWEROFF`
+and, since 1.10, `CLOCK`, `SETDATE` and `SETCLOCK`. That machine has an
+SMU instead of a PMU; the commands follow what its own Open Firmware
+does. All five work on a real G5 (Dual 2.5 GHz, tested on 2026-12-29).
+Everything else is refused there. The G5's fans and temperatures are in
 [PowerMgr](https://github.com/apolkosnik/amigaos4-powermanagement).
 
 ## Use
@@ -23,6 +24,9 @@ tested on 2026-12-29). Everything else is refused there. The G5's fans and tempe
 | `PMU AUTOBOOT=OFF` | stay off after a power cut |
 | `PMU RESTART` | flushes all volumes, then restarts through the PMU |
 | `PMU POWEROFF` | flushes all volumes, then switches off |
+| `PMU CLOCK` | shows the hardware clock and the system time |
+| `PMU SETDATE` | sets the system time from the hardware clock |
+| `PMU SETCLOCK` | sets the hardware clock from the system time |
 | `PMU BATTERY` | PowerBook: AC adapter and battery state |
 | `PMU CHIME` | shows the startup chime volume |
 | `PMU SETCHIME=5` | sets the startup chime volume, 0 to 7 |
@@ -81,6 +85,14 @@ clock whenever it runs. Tried on one Mac mini G4 and one PowerBook G4;
 on the PowerBook the clock had never been set, and after one `SETCLOCK`
 the startup line gave the right date at the next boot.
 
+On a Power Mac G5 the same three commands use the SMU's clock, which
+also keeps UTC. It holds a date with a two-digit year instead of a count
+of seconds; an answer that is not a date from 2000 to 2039 is refused.
+On the one G5 tried, `SETCLOCK` corrected a clock that was 14 minutes
+slow, and with `SETDATE` in the startup the time was right after the next
+restart. The code is in `smu_time.h`; `make test` checks it on the build
+machine against the C library's calendar.
+
 `PMU CHIME` shows the volume of the startup chime, 0 to 7, and
 `PMU SETCHIME=n` sets it. The volume is not in the PMU: it is a byte of
 the parameter RAM, which lives in the NVRAM, two 8 KB images in the
@@ -120,7 +132,7 @@ machine off.
 ## Requirements
 
 - AmigaOS 4.1 running on a G4 Mac with a PMU99 behind the VIA at
-  MacIO + 0x16000. AmigaOS doesn't run on these machines as shipped;
+  MacIO + 0x16000, or on a Power Mac G5 with an SMU. AmigaOS doesn't run on these machines as shipped;
   this was written for a kernel patched to boot them, which is not
   public.
 - That kernel maps MacIO where user programs can reach it. The program

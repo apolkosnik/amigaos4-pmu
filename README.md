@@ -106,9 +106,8 @@ still switches the machine off hard.
 
 Copy it to `C:` and add `Run >NIL: C:PowerButton` to `S:User-Startup`.
 `PowerButton TEST` in a Shell only says what it would do. A real switch-off
-was done with it on one PowerMac11,2; on a PowerBook5,7 the button and the
-window were tried in the test mode. The Mac mini G4 answers the same
-request, but nobody has pressed its button yet.
+was done with it on one PowerMac11,2, a real restart on a Mac mini G4; on a
+PowerBook5,7 the button and the window were tried in the test mode.
 
 It asks the SMU or PMU five times a second for the machine's switches
 (command `dc`; on a PMU without a length byte, one byte back, as Apple's

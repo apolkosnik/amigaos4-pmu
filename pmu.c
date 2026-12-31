@@ -34,6 +34,13 @@
  *                          remove one (a stray name made by a mistyped
  *                          setenv hides the firmware word of that name)
  *
+ * Only on a Power Mac G5 (g5.h):
+ *   PMU CAUSE              the number the SMU gives for the last shutdown
+ *   PMU STARTIN=n          switch the machine on in n minutes, if it is off
+ *                          then; 0 = never mind
+ *   PMU STARTTIMER         show that time
+ *   PMU LIGHT=ON|OFF       the light on the front
+ *
  *   PMU RAW "8f 00"        send these bytes (command first; a length byte
  *                          follows it unless NOLEN) and print the reply:
  *                          RLEN n bytes, or a length byte and that many.
@@ -60,7 +67,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.10 (29.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.11 (31.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -454,7 +461,7 @@ static int is_g5(void)
     return pvr == 0x39 || pvr == 0x3c || pvr == 0x44;
 }
 
-enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_OFVAR, ARG_OFVALUE, ARG_OFDELETE, ARG_COUNT };
+enum { ARG_STATUS, ARG_AUTOBOOT, ARG_RESTART, ARG_POWEROFF, ARG_NOFLUSH, ARG_BATTERY, ARG_RAW, ARG_NOLEN, ARG_RLEN, ARG_CLOCK, ARG_SETDATE, ARG_UTCOFFSET, ARG_SETCLOCK, ARG_CHIME, ARG_SETCHIME, ARG_DRYRUN, ARG_OFVAR, ARG_OFVALUE, ARG_OFDELETE, ARG_CAUSE, ARG_STARTTIMER, ARG_STARTIN, ARG_LIGHT, ARG_COUNT };
 
 int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
 {
@@ -469,8 +476,39 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         goto out;
     if (!(IDOS = (struct DOSIFace *)IExec->GetInterface(DOSBase, "main", 1, NULL)))
         goto out;
-    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S,OFVAR/K,OFVALUE/K,OFDELETE/S", args, NULL))) {
+    if (!(rda = IDOS->ReadArgs("STATUS/S,AUTOBOOT/K,RESTART/S,POWEROFF/S,NOFLUSH/S,BATTERY/S,RAW/K,NOLEN/S,RLEN/K/N,CLOCK/S,SETDATE/S,UTCOFFSET/K/N,SETCLOCK/S,CHIME/S,SETCHIME/K/N,DRYRUN/S,OFVAR/K,OFVALUE/K,OFDELETE/S,CAUSE/S,STARTTIMER/S,STARTIN/K/N,LIGHT/K", args, NULL))) {
         IDOS->PrintFault(IDOS->IoErr(), "PMU");
+        goto out;
+    }
+    if (is_g5() && (args[ARG_CHIME] || args[ARG_SETCHIME] || args[ARG_OFVAR])) {
+        rc = g5_nvram(args[ARG_SETCHIME] ? *(int32 *)args[ARG_SETCHIME] : -1, (const char *)args[ARG_OFVAR],
+                      (const char *)args[ARG_OFVALUE], args[ARG_OFDELETE] != 0, args[ARG_DRYRUN] != 0);
+        goto out;
+    }
+    if (is_g5() && (args[ARG_STATUS] || args[ARG_AUTOBOOT]) && !args[ARG_RESTART] && !args[ARG_POWEROFF]) {
+        CONST_STRPTR v = (CONST_STRPTR)args[ARG_AUTOBOOT];
+        int on = v && (streq_nc(v, "ON") || streq_nc(v, "YES") || streq_nc(v, "1"));
+
+        rc = RETURN_ERROR;
+        if (v && !on && !streq_nc(v, "OFF") && !streq_nc(v, "NO") && !streq_nc(v, "0"))
+            IDOS->Printf("PMU: AUTOBOOT=ON or AUTOBOOT=OFF\n");
+        else
+            rc = g5_extra(!v ? G5_STATUS : on ? G5_AUTO_ON : G5_AUTO_OFF, -1);
+        goto out;
+    }
+    if (args[ARG_CAUSE] || args[ARG_STARTTIMER] || args[ARG_STARTIN] || args[ARG_LIGHT]) {
+        CONST_STRPTR v = (CONST_STRPTR)args[ARG_LIGHT];
+        int32 minutes = args[ARG_STARTIN] ? *(int32 *)args[ARG_STARTIN] : -1;
+
+        rc = RETURN_ERROR;
+        if (!is_g5())
+            IDOS->Printf("PMU: CAUSE, STARTTIMER, STARTIN and LIGHT are for a Power Mac G5\n");
+        else if (v && !streq_nc(v, "ON") && !streq_nc(v, "OFF"))
+            IDOS->Printf("PMU: LIGHT=ON or LIGHT=OFF\n");
+        else if (args[ARG_STARTIN] && (minutes < 0 || minutes > 525600))
+            IDOS->Printf("PMU: STARTIN takes 1 to 525600 minutes, 0 switches the timer off\n");
+        else
+            rc = g5_extra(v ? streq_nc(v, "ON") ? G5_LIGHT_ON : G5_LIGHT_OFF : args[ARG_CAUSE] ? G5_CAUSE : G5_TIMER, minutes);
         goto out;
     }
     if (is_g5()) {

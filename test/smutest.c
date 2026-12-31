@@ -5,6 +5,7 @@
 typedef unsigned char uint8;
 static int busy, dead, old, rings; static uint8 last[64], want[9]; static int asked, waits, stuck;
 static uint8 rtc[7] = { 0x59, 0x34, 0x21, 3, 0x29, 0x12, 0x26 };
+static uint8 timer[7]; static int light, events = 0x0004;
 static struct { uint8 id, loc; int min, max, un, now, set; } fan[3] = {
     { 0, 0x31, 300, 4000, 4000, 1010, 1000 }, { 3, 0x40, 1000, 3000, 3000, 1515, 1500 }, { 8, 0x10, 1100, 3300, 3300, 2020, 2000 } };
 static void w(uint8 *p, int v) { p[0] = v >> 8; p[1] = v; }
@@ -19,7 +20,15 @@ static void answer(uint8 *b)
     if (c == 0x9a) { b[1] = 1; if (!asked) { d[0] = 0xfb; return; } if (waits-- > 0) { d[0] = 0xfe; return; } d[0] = 1; d[1] = 0x2d; d[2] = 0x80; b[1] = 1 + want[8]; asked = 0; return; }
     if (c == 0x8e && d[0] == 0x81 && last[1] == 1) { memcpy(d, rtc, 7); b[1] = 7; return; }
     if (c == 0x8e && d[0] == 0x80 && last[1] == 8) { memcpy(rtc, d + 1, 7); b[1] = 1; return; }
+    if (c == 0x8e && d[0] == 0x00 && last[1] == 8) { memcpy(timer, d + 1, 7); b[1] = 1; return; }
+    if (c == 0x8e && d[0] == 0x01 && last[1] == 1) { memcpy(d, timer, 7); b[1] = 7; return; }
+    if (c == 0x8e && d[0] == 0x02 && last[1] == 1) { memset(timer, 0, 7); b[1] = 1; return; }
     if (c == 0x8e) { assert(0); }
+    if (c == 0x8f && d[0] == 7 && last[1] == 1) { d[0] = 3; b[1] = 1; return; }
+    if (c == 0x8f && last[1] == 1 && !d[0]) { w(d, events); b[1] = 2; return; }
+    if (c == 0x8f && last[1] == 3 && d[0] == 1) { if (!stuck) events |= d[1] << 8 | d[2]; b[1] = 0; return; }
+    if (c == 0x8f && last[1] == 3 && d[0] == 2) { events &= ~(d[1] << 8 | d[2]); b[1] = 0; return; }
+    if (c == 0xee && last[1] == 3 && d[0] == 4 && !d[1]) { light = d[2]; b[1] = 1; return; }
     if (c == 0xaa) { b[1] = 1; return; }
     if (c != 0x4a) { b[0] = 0xff; return; }
     if (q >= 0x30 && old) { b[0] = 0xfe; return; }
@@ -63,6 +72,13 @@ int main(void)
       for (k = 0; k < 7; k++) { static const uint8 wrong[7][7] = { { 0x60, 0, 0, 1, 1, 1, 0x26 }, { 0, 0x5a, 0, 1, 1, 1, 0x26 }, { 0, 0, 0x24, 1, 1, 1, 0x26 }, { 0, 0, 0, 1, 0, 1, 0x26 }, { 0, 0, 0, 1, 0x29, 2, 0x26 }, { 0, 0, 0, 1, 1, 0x13, 0x26 }, { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } };
           memcpy(rtc, wrong[k], 7); assert(smu_read_time(b, &s, raw) == SMU_REFUSED); }
       assert(smu_write_time(b, 5) == SMU_REFUSED); }
+    { static const uint8 eve[7] = { 0x30, 0x59, 0x23, 5, 0x31, 0x12, 0x26 }, then[7] = { 0x30, 0x04, 0x00, 6, 0x01, 0x01, 0x27 }; uint8 raw[7]; int len, cause;
+      memcpy(rtc, eve, 7); assert(!smu_set_timer(b, 300) && !memcmp(timer, then, 7) && !memcmp(rtc, eve, 7));     /* over New Year; the clock stays */
+      assert(!smu_get_timer(b, raw, &len) && len == 7 && !memcmp(raw, then, 7) && !smu_no_timer(b) && !timer[4]);
+      assert(!smu_cause(b, &cause) && cause == 3 && !smu_light(b, 1) && light == 1 && !smu_light(b, 0) && light == 0); }
+    { int ev, n = rings; assert(!smu_autoboot(b, 1, &ev) && ev == 6 && events == 6 && !smu_autoboot(b, 0, &ev) && ev == 4 && events == 4);
+      n = rings; assert(!smu_autoboot(b, 0, &ev) && rings == n + 1);                           /* already so: only looked */
+      stuck = 1; assert(smu_autoboot(b, 1, &ev) == SMU_REFUSED && events == 4); stuck = 0; }
     rings = 0; busy = 1; assert(smu_power(b, 1) == SMU_BUSY && !rings); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_BUSY && !rings); busy = 0;
     dead = 1; assert(smu_power(b, 1) == SMU_TIMEOUT); n = smu_fans(b, f, 12, &e); assert(!n && e == SMU_TIMEOUT);
     printf("smu: all tests passed\n"); return 0;

@@ -9,9 +9,10 @@ were written for a Mac mini G4; restart and the battery query have been
 run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 
 On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART`, `POWEROFF`
-and, since 1.10, `CLOCK`, `SETDATE` and `SETCLOCK`. That machine has an
+and, since 1.10, `CLOCK`, `SETDATE` and `SETCLOCK`, since 1.11 also
+`AUTOBOOT`, `STATUS`, `CHIME`, `SETCHIME`, `OFVAR` and the four below. That machine has an
 SMU instead of a PMU; the commands follow what its own Open Firmware
-does. All five work on a real G5 (Dual 2.5 GHz, tested on 2026-12-29).
+does. They work on a real G5 (Dual 2.5 GHz, tested on 2026-12-29 and 31).
 Everything else is refused there. The G5's fans and temperatures are in
 [PowerMgr](https://github.com/apolkosnik/amigaos4-powermanagement).
 
@@ -104,6 +105,39 @@ writes nothing. Do not cut the power while it writes. The code is in
 `nvram.h`. Tried on one Mac mini G4, where a write of volume 3 read
 back correctly, and the chime then played at the level set. `PMU CHIME`
 also reads the NVRAM of one PowerBook G4; nothing has been written there.
+
+On a Power Mac G5 `CHIME` and `SETCHIME` work the same way (1.11): its
+firmware keeps the same two images at the same place. Its flash can be of
+another make, though (the firmware knows AMD, Sharp and Micron parts), and
+then nothing is written. On the one G5 tried, a PowerMac11,2, volume 0
+was written and read back correctly, with the older image replaced and
+the other one unchanged. AmigaOS doesn't map the NVRAM on a G5; `PMU`
+does that itself while it runs, for reading only unless it is to write.
+`OFVAR` works there too: reading was tried on the real machine, writing
+only with `DRYRUN`.
+
+`AUTOBOOT` on a G5 brings the machine back when the power fails while it is
+on: with the cord pulled at the Open Firmware prompt and put back 15
+seconds later, it started by itself, and the setting was still there. A
+proper shutdown clears the setting, and a machine that is off then stays
+off when the power goes and returns. To have it always, put
+`C:PMU >NIL: AUTOBOOT=ON` into the startup. The SMU takes the same
+subcommands and the same bit as the PMU of the G4s; the firmware itself
+does not use them.
+
+Only on a Power Mac G5, also since 1.11:
+
+| Command | What it does |
+|---|---|
+| `PMU CAUSE` | shows the number the SMU gives for the last shutdown: 146 after the power was cut; 1 and 3 were seen as well |
+| `PMU STARTIN=30` | sets a timer that switches the machine on in 30 minutes, for use before `PMU POWEROFF`; 0 switches the timer off |
+| `PMU STARTTIMER` | shows the time it is set to |
+| `PMU LIGHT=ON`, `PMU LIGHT=OFF` | the power light on the front; the machine itself stays on |
+
+These four send what the machine's own Open Firmware sends. On the real G5 the
+timer could be set, read back and switched off, but whether the machine
+then starts by itself has not been tried. `LIGHT=OFF` switched the power
+light off.
 
 `PMU OFVAR=name` shows an Open Firmware variable (the ones `printenv`
 lists at the firmware prompt), read from the same NVRAM. With

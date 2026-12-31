@@ -47,6 +47,55 @@ static int smu_do(uint8 *block, uint8 command, const uint8 *data, int n, uint8 *
     return SMU_OK;
 }
 
+/* why the machine went off last; the light on the front. Both as the firmware does it. */
+#define SMU_EVENTS    0x8f
+#define SMU_MISC      0xee
+static int smu_cause(uint8 *block, int *cause)
+{
+    uint8 r[32], ask = 7;
+    int len = 0, e = smu_do(block, SMU_EVENTS, &ask, 1, r, &len);
+
+    if (!e && len < 1)
+        e = SMU_REFUSED;
+    if (!e)
+        *cause = r[0];
+    return e;
+}
+/* What switches the machine on: 16 bits, read with 00, set with 01, cleared with 02,
+ * by the numbering of the G4s' PMU. The firmware does not use these three; the real G5
+ * answers 00 with two bytes. */
+#define SMU_AC_RETURNS 0x0002
+static int smu_events(uint8 *block, int *events)
+{
+    uint8 r[32], ask = 0;
+    int len = 0, e = smu_do(block, SMU_EVENTS, &ask, 1, r, &len);
+
+    if (!e && len != 2)
+        e = SMU_REFUSED;
+    if (!e)
+        *events = r[0] << 8 | r[1];
+    return e;
+}
+static int smu_autoboot(uint8 *block, int on, int *events)
+{
+    uint8 c[3] = { (uint8)(on ? 1 : 2), 0, SMU_AC_RETURNS };
+    int e = smu_events(block, events);
+
+    if (e || !(*events & SMU_AC_RETURNS) == !on)
+        return e;
+    if ((e = smu_do(block, SMU_EVENTS, c, 3, 0, 0)))
+        return e;
+    if (!(e = smu_events(block, events)) && !(*events & SMU_AC_RETURNS) != !on)
+        e = SMU_REFUSED;
+    return e;
+}
+static int smu_light(uint8 *block, int on)
+{
+    uint8 c[3] = { 4, 0, (uint8)(on != 0) };
+
+    return smu_do(block, SMU_MISC, c, 3, 0, 0);
+}
+
 static int smu_word(const uint8 *p) { return p[0] << 8 | p[1]; }
 static int smu_word_le(const uint8 *p) { return p[1] << 8 | p[0]; }     /* only in the fans' descriptions */
 

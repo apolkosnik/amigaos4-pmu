@@ -17,8 +17,11 @@
  */
 #define NV_BASE   0xfff04000u
 #define NV_SIZE   0x2000u
+/* where the two images are seen: on a G4 at their own address; a Power
+ * Mac G5's kernel doesn't map them, so nv_open() does it for the time */
+static volatile uint8 *nv_at = (volatile uint8 *)NV_BASE;
 #define NV_SYNC() __asm__ volatile ("eieio; sync")
-#define NV_TB_PER_MS 16000u   /* at or under any G4 timebase rate; only for timeouts */
+#define NV_TB_PER_MS 16000u   /* at or under any G4 timebase rate (a G5 has 33 MHz); only for timeouts */
 
 static uint32 nv_tb(void) { uint32 t; __asm__ volatile ("mftb %0" : "=r"(t)); return t; }
 static void nv_pause(void) { uint32 t = nv_tb(); while (nv_tb() - t < 200) ; }
@@ -111,7 +114,7 @@ static uint8 nv_img[2][NV_SIZE], nv_out[NV_SIZE];
 /* read both images; return the current one, or -1 */
 static int nv_load(void)
 {
-    volatile uint8 *nv = (volatile uint8 *)NV_BASE;
+    volatile uint8 *nv = nv_at;
     uint32 i, b;
     int v[2];
     for (b = 0; b < 2; b++) {
@@ -132,7 +135,7 @@ static void nv_seal(void)
 /* write nv_out into the image that is not cur; the caller has checked it */
 static int nv_commit(int cur, int dry, uint32 diff)
 {
-    volatile uint8 *nv = (volatile uint8 *)NV_BASE;
+    volatile uint8 *nv = nv_at;
     uint32 b = cur ^ 1;
     int ok;
     if (dry) {

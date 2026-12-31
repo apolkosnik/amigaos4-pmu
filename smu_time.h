@@ -46,8 +46,9 @@ static int smu_read_time(uint8 *block, unsigned *seconds, uint8 *raw)
     return SMU_OK;
 }
 
-/* the day of the week goes on from the one the clock has now, whatever it counts from */
-static int smu_write_time(uint8 *block, unsigned seconds)
+/* command 0x80 sets the clock, 0x00 the time at which the machine switches itself on;
+ * the day of the week goes on from the one the clock has now, whatever it counts from */
+static int smu_write_at(uint8 *block, uint8 command, unsigned seconds)
 {
     uint8 c[8], raw[7];
     unsigned days = seconds / 86400, rest = seconds % 86400, now;
@@ -67,7 +68,7 @@ static int smu_write_time(uint8 *block, unsigned seconds)
         year++;
     while (month < 12 && smu_days(year, month + 1) <= days)
         month++;
-    c[0] = 0x80;
+    c[0] = command;
     c[1] = smu_to_bcd((int)(rest % 60));
     c[2] = smu_to_bcd((int)(rest / 60 % 60));
     c[3] = smu_to_bcd((int)(rest / 3600));
@@ -76,5 +77,34 @@ static int smu_write_time(uint8 *block, unsigned seconds)
     c[6] = smu_to_bcd(month);
     c[7] = smu_to_bcd(year - 2000);
     return smu_do(block, SMU_RTC, c, 8, 0, 0);
+}
+static int smu_write_time(uint8 *block, unsigned seconds) { return smu_write_at(block, 0x80, seconds); }
+
+/* The timer, as the firmware's own "restart-after-sec" uses it before it switches off:
+ * 00 and a date sets it, 01 reads it, 02 switches it off. */
+static int smu_set_timer(uint8 *block, unsigned from_now)
+{
+    uint8 raw[7];
+    unsigned now;
+    int e = smu_read_time(block, &now, raw);
+
+    return e ? e : smu_write_at(block, 0x00, now + from_now);
+}
+static int smu_get_timer(uint8 *block, uint8 *raw, int *length)
+{
+    uint8 r[32], ask = 0x01;
+    int e, i;
+
+    *length = 0;
+    e = smu_do(block, SMU_RTC, &ask, 1, r, length);
+    for (i = 0; !e && i < 7; i++)
+        raw[i] = r[i];
+    return e;
+}
+static int smu_no_timer(uint8 *block)
+{
+    uint8 off = 0x02;
+
+    return smu_do(block, SMU_RTC, &off, 1, 0, 0);
 }
 #endif

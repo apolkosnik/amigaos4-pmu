@@ -7,7 +7,7 @@ CFLAGS  := -O2 -Wall -std=gnu99 -ffreestanding -fno-builtin \
 PMU: pmu.c pmuio.h nvram.h g5.h smu.h smu_time.h smu_hw.h
 	$(CC) $(CFLAGS) -nostartfiles -nostdlib -o $@ $< -lgcc
 # needs newlib and libauto
-PowerButton: powerbutton.c smu.h smu_hw.h
+PowerButton: powerbutton.c smu.h smu_hw.h pmuio.h pmu_switches.h
 	$(CC) -O2 -Wall -Wno-deprecated-declarations -Wno-unused-function -mcrt=newlib -o $@ powerbutton.c -lauto
 # on the build machine: the SMU protocol against a simulated one
 test:

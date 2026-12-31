@@ -94,10 +94,10 @@ slow, and with `SETDATE` in the startup the time was right after the next
 restart. The code is in `smu_time.h`; `make test` checks it on the build
 machine against the C library's calendar.
 
-### PowerButton: the G5's power button
+### PowerButton: the power button
 
-`PowerButton` is a small program of its own, only for a Power Mac G5
-(`make PowerButton`). A short press of the power button opens a window:
+`PowerButton` is a small program of its own, for a Power Mac G5 and since
+0.2 also for G4 Macs (`make PowerButton`). A short press of the power button opens a window:
 switch off, restart or cancel. A second press while it is open switches
 off at once, for a machine without a mouse. The window goes away after a
 minute without an answer. `C:PMU` does the work, so all volumes are
@@ -105,8 +105,15 @@ flushed first; save your open work yourself. Holding the button down
 still switches the machine off hard.
 
 Copy it to `C:` and add `Run >NIL: C:PowerButton` to `S:User-Startup`.
-`PowerButton TEST` in a Shell only says what it would do. Tried on one
-PowerMac11,2 in that mode.
+`PowerButton TEST` in a Shell only says what it would do. A real switch-off
+was done with it on one PowerMac11,2; on a PowerBook5,7 the button and the
+window were tried in the test mode. The Mac mini G4 answers the same
+request, but nobody has pressed its button yet.
+
+It asks the SMU or PMU five times a second for the machine's switches
+(command `dc`; on a PMU without a length byte, one byte back, as Apple's
+firmware does it). Bit 0 of the answer is a PowerBook's closed lid, bit 2
+the power adapter, bit 3 the button; the code is in `pmu_switches.h`.
 
 `PMU CHIME` shows the volume of the startup chime, 0 to 7, and
 `PMU SETCHIME=n` sets it. The volume is not in the PMU: it is a byte of

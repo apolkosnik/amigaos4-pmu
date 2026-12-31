@@ -10,7 +10,7 @@ run on a 17" PowerBook G4 (PowerBook5,7, PMU version 0x0c).
 
 On a **Power Mac G5** (PowerMac11,2) `PMU` knows `RESTART`, `POWEROFF`
 and, since 1.10, `CLOCK`, `SETDATE` and `SETCLOCK`, since 1.11 also
-`AUTOBOOT`, `STATUS`, `CHIME`, `SETCHIME`, `OFVAR` and the four below. That machine has an
+`AUTOBOOT`, `STATUS`, `CHIME`, `SETCHIME`, `OFVAR` and the three below, and `STARTIN`. That machine has an
 SMU instead of a PMU; the commands follow what its own Open Firmware
 does. They work on a real G5 (Dual 2.5 GHz, tested on 2026-12-29 and 31).
 Everything else is refused there. The G5's fans and temperatures are in
@@ -150,14 +150,19 @@ Only on a Power Mac G5, also since 1.11:
 | Command | What it does |
 |---|---|
 | `PMU CAUSE` | shows the number the SMU gives for the last shutdown: 146 after the power was cut; 1 and 3 were seen as well |
-| `PMU STARTIN=30` | sets a timer that switches the machine on in 30 minutes, for use before `PMU POWEROFF`; 0 switches the timer off |
-| `PMU STARTTIMER` | shows the time it is set to |
+| `PMU STARTTIMER` | shows the time the start timer (below) is set to |
 | `PMU LIGHT=ON`, `PMU LIGHT=OFF` | the power light on the front; the machine itself stays on |
 
-These four send what the machine's own Open Firmware sends. On the real G5 the
-timer could be set, read back and switched off, but whether the machine
-then starts by itself has not been tried. `LIGHT=OFF` switched the power
-light off.
+These three send what the machine's own Open Firmware sends. On the real G5
+`LIGHT=OFF` switched the power light off.
+
+`PMU STARTIN=30` sets a timer that switches the machine on in 30 minutes,
+if it is off by then: type `PMU POWEROFF` after it. `PMU STARTIN=0`
+cancels it. It works on a Power Mac G5 since 1.11 and on G4 Macs since
+1.12; a Mac mini G4 and a PowerMac11,2 were switched off that way and
+came back by themselves after two minutes. Not tried on a PowerBook. The
+requests are the ones the machines' own Open Firmware uses. On a G4 the
+time can't be shown, because the firmware there never asks for it.
 
 `PMU OFVAR=name` shows an Open Firmware variable (the ones `printenv`
 lists at the firmware prompt), read from the same NVRAM. With

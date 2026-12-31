@@ -34,10 +34,11 @@
  *                          remove one (a stray name made by a mistyped
  *                          setenv hides the firmware word of that name)
  *
- * Only on a Power Mac G5 (g5.h):
- *   PMU CAUSE              the number the SMU gives for the last shutdown
  *   PMU STARTIN=n          switch the machine on in n minutes, if it is off
  *                          then; 0 = never mind
+ *
+ * Only on a Power Mac G5 (g5.h):
+ *   PMU CAUSE              the number the SMU gives for the last shutdown
  *   PMU STARTTIMER         show that time
  *   PMU LIGHT=ON|OFF       the light on the front
  *
@@ -67,7 +68,7 @@
 #include <dos/datetime.h>
 #include <libraries/timezone.h>
 
-static const char __attribute__((used)) verstag[] = "$VER: PMU 1.11 (31.12.2026)";
+static const char __attribute__((used)) verstag[] = "$VER: PMU 1.12 (31.12.2026)";
 
 struct ExecIFace *IExec;
 struct DOSIFace *IDOS;
@@ -221,6 +222,35 @@ static int read_rtc(uint32 *secs)
     *secs = (uint32)r[0] << 24 | (uint32)r[1] << 16 | (uint32)r[2] << 8 | r[3];
     return 1;
     }
+}
+
+/* The start timer of a G4 Mac, as the mini's own firmware uses it in its
+ * "shutdowntimer": 8e, 00 and the PMU's clock at which it switches the machine
+ * on; 8e, 02 cancels it. By the raw clock, so it needn't be right. */
+#define PMU_START_TIMER 0x8e
+static int g4_timer(int32 minutes)
+{
+    uint32 at = 0;
+    uint8 d[5], r[4];
+
+    if (minutes > 0) {
+        if (!read_rtc(&at)) {
+            IDOS->Printf("PMU: no answer from the PMU\n");
+            return RETURN_FAIL;
+        }
+        at += (uint32)minutes * 60;
+    }
+    d[0] = minutes > 0 ? 0x00 : 0x02;
+    d[1] = at >> 24; d[2] = at >> 16; d[3] = at >> 8; d[4] = at;
+    if (pmu_var(PMU_START_TIMER, d, minutes > 0 ? 5 : 1, r, sizeof r) < 0) {
+        IDOS->Printf("PMU: the PMU did not take the start timer\n");
+        return RETURN_FAIL;
+    }
+    if (minutes > 0)
+        IDOS->Printf("start timer: in %ld minutes, if the machine is off then\n", (LONG)minutes);
+    else
+        IDOS->Printf("start timer: off\n");
+    return RETURN_OK;
 }
 
 /* minutes to add to UTC for local time. timezone.library counts the
@@ -501,13 +531,16 @@ int32 _start(STRPTR argstr, int32 arglen, struct ExecBase *sysbase)
         int32 minutes = args[ARG_STARTIN] ? *(int32 *)args[ARG_STARTIN] : -1;
 
         rc = RETURN_ERROR;
-        if (!is_g5())
-            IDOS->Printf("PMU: CAUSE, STARTTIMER, STARTIN and LIGHT are for a Power Mac G5\n");
+        if (!is_g5() && (args[ARG_CAUSE] || args[ARG_STARTTIMER] || args[ARG_LIGHT]))
+            IDOS->Printf("PMU: CAUSE, STARTTIMER and LIGHT are for a Power Mac G5\n");
         else if (v && !streq_nc(v, "ON") && !streq_nc(v, "OFF"))
             IDOS->Printf("PMU: LIGHT=ON or LIGHT=OFF\n");
         else if (args[ARG_STARTIN] && (minutes < 0 || minutes > 525600))
             IDOS->Printf("PMU: STARTIN takes 1 to 525600 minutes, 0 switches the timer off\n");
-        else
+        else if (!is_g5()) {
+            find_via();
+            rc = g4_timer(minutes);
+        } else
             rc = g5_extra(v ? streq_nc(v, "ON") ? G5_LIGHT_ON : G5_LIGHT_OFF : args[ARG_CAUSE] ? G5_CAUSE : G5_TIMER, minutes);
         goto out;
     }

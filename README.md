@@ -94,6 +94,20 @@ slow, and with `SETDATE` in the startup the time was right after the next
 restart. The code is in `smu_time.h`; `make test` checks it on the build
 machine against the C library's calendar.
 
+### PowerButton: the G5's power button
+
+`PowerButton` is a small program of its own, only for a Power Mac G5
+(`make PowerButton`). A short press of the power button opens a window:
+switch off, restart or cancel. A second press while it is open switches
+off at once, for a machine without a mouse. The window goes away after a
+minute without an answer. `C:PMU` does the work, so all volumes are
+flushed first; save your open work yourself. Holding the button down
+still switches the machine off hard.
+
+Copy it to `C:` and add `Run >NIL: C:PowerButton` to `S:User-Startup`.
+`PowerButton TEST` in a Shell only says what it would do. Tried on one
+PowerMac11,2 in that mode.
+
 `PMU CHIME` shows the volume of the startup chime, 0 to 7, and
 `PMU SETCHIME=n` sets it. The volume is not in the PMU: it is a byte of
 the parameter RAM, which lives in the NVRAM, two 8 KB images in the
